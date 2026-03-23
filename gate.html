@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>热力图入口页 - by Liu</title>
+  <style>
+    :root{--bg:#f5f5f7;--card:rgba(255,255,255,0.85);--stroke:rgba(0,0,0,0.08);--text:rgba(0,0,0,0.86);--muted:rgba(0,0,0,0.55);--accent:#007aff;--shadow:0 10px 40px rgba(0,0,0,0.07);--radius:18px;}
+    *{box-sizing:border-box;}
+    html,body{height:100%;margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;background:radial-gradient(ellipse 1200px 600px at 5% 0%,rgba(0,122,255,0.10),transparent 60%),radial-gradient(ellipse 900px 700px at 95% 10%,rgba(255,59,48,0.06),transparent 55%),var(--bg);color:var(--text);}
+    .wrap{min-height:100%;display:grid;grid-template-columns:420px 1fr;gap:14px;padding:16px;}
+    .panel{background:var(--card);border:1px solid var(--stroke);border-radius:var(--radius);box-shadow:var(--shadow);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);padding:16px 18px;display:flex;flex-direction:column;gap:12px;overflow:auto;max-height:calc(100vh - 32px);}
+    .title{font-size:18px;font-weight:800;letter-spacing:-0.4px;}
+    .hint{color:var(--muted);font-size:12.5px;line-height:1.6;}
+    .row{display:flex;flex-direction:column;gap:7px;}
+    label{font-size:12.5px;color:var(--muted);font-weight:650;}
+    select,input[type="number"]{width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--stroke);background:rgba(255,255,255,0.95);font-size:13px;outline:none;}
+    .upload{padding:12px;border-radius:12px;border:1.5px dashed rgba(0,122,255,0.35);background:rgba(0,122,255,0.06);cursor:pointer;color:var(--accent);font-weight:650;}
+    input[type="file"]{display:none;}
+    .mode-toggle{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:2px;}
+    .mode-btn{padding:10px 10px;border-radius:12px;border:1.5px solid rgba(0,0,0,0.1);background:rgba(0,0,0,0.04);color:rgba(0,0,0,0.55);font-size:12px;font-weight:700;cursor:pointer;transition:all 0.15s;}
+    .mode-btn.on-C{background:rgba(0,122,255,0.1);border-color:rgba(0,122,255,0.45);color:#007aff;}
+    .mode-btn.on-T{background:rgba(22,163,74,0.1);border-color:rgba(22,163,74,0.45);color:#16a34a;}
+    button{border:none;cursor:pointer;}
+    .btn-primary{width:100%;padding:12px 14px;border-radius:13px;background:var(--accent);color:#fff;font-weight:800;letter-spacing:0.2px;font-size:14px;}
+    .btn-primary:disabled{opacity:0.6;cursor:not-allowed;}
+    .btn-row{display:flex;gap:10px;}
+    .btn-secondary{flex:1;padding:12px 14px;border-radius:13px;background:rgba(0,0,0,0.06);color:rgba(0,0,0,0.6);font-weight:750;font-size:14px;}
+    #err{color:#dc2626;font-size:12.5px;font-weight:700;min-height:18px;}
+    iframe{width:100%;height:calc(100vh - 32px);border:1px solid var(--stroke);border-radius:var(--radius);background:#fff;}
+    .started .wrap{grid-template-columns:1fr;}
+    .started .panel{display:none;}
+    .started iframe{height:calc(100vh - 16px);}
+    .gate-toast{
+      position:absolute;top:12px;left:12px;z-index:5;
+      padding:10px 12px;border-radius:14px;
+      background:rgba(255,255,255,0.92);
+      border:1px solid var(--stroke);
+      box-shadow:var(--shadow);
+      font-size:13px;font-weight:800;color:rgba(0,0,0,0.72);
+      max-width:72ch;
+    }
+    .hidden{display:none!important;}
+    @media (max-width: 980px){
+      .wrap{grid-template-columns:1fr;}
+      iframe{height:65vh;}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="panel">
+      <div class="title">城市/全国热力图入口页</div>
+      <div class="hint">
+        选择城市范围、上传 Excel，然后选择 <code>C/T</code>。点击“进入主页面”后，会把数据初始化到左侧的主页面（需要你在主页面输入密码解锁）。
+      </div>
+
+      <div class="row">
+        <label>城市范围</label>
+        <select id="citySelect">
+          <option value="beijing">北京</option>
+          <option value="shanghai" selected>上海</option>
+          <option value="guangzhou">广州</option>
+          <option value="shenzhen">深圳</option>
+          <option value="hongkong">香港</option>
+          <option value="chongqing">重庆</option>
+          <option value="chengdu">成都</option>
+          <option value="hangzhou">杭州</option>
+        </select>
+      </div>
+
+      <div class="row">
+        <label>选择 C/T</label>
+        <div class="mode-toggle">
+          <button id="modeC" type="button" class="mode-btn on-C" onclick="setMode('C')">🇨🇳 国内版 C<br/><span style="font-weight:600;opacity:0.85;">国内旅客为主</span></button>
+          <button id="modeT" type="button" class="mode-btn" onclick="setMode('T')">🌏 国际版 T<br/><span style="font-weight:600;opacity:0.85;">入境外国旅客</span></button>
+        </div>
+      </div>
+
+      <div class="row">
+        <label>上传文件</label>
+        <label class="upload" for="fileInput">选择 Excel / CSV 文件</label>
+        <input id="fileInput" type="file" accept=".xlsx,.xls,.csv"/>
+        <div id="fileName" class="hint" style="margin-top:6px;">未选择文件</div>
+      </div>
+
+      <div id="err"></div>
+      <div class="btn-row">
+        <button id="goBtn" class="btn-primary" type="button" disabled onclick="go()">进入主页面</button>
+        <button class="btn-secondary" type="button" onclick="clearAll()">重置</button>
+      </div>
+      <div class="hint">
+        注意：数据在主页面端解析并进行 H3 聚合。为了避免前端存储限制，使用 iframe + `postMessage` 传输数组缓冲区。
+      </div>
+    </div>
+
+    <div id="frameWrap" style="position:relative;">
+      <div id="gateToast" class="gate-toast hidden">已初始化数据，去主页面输入密码解锁后即可查看。</div>
+      <iframe id="heatmapFrame" src="./index.html" title="heatmap main page"></iframe>
+    </div>
+  </div>
+
+  <script>
+    let dataMode = 'C';
+    let pickedFile = null;
+    const frame = document.getElementById('heatmapFrame');
+    let frameReady = false;
+    frame.addEventListener('load', ()=>{frameReady = true;});
+
+    function setMode(m){
+      dataMode = m;
+      const bC = document.getElementById('modeC');
+      const bT = document.getElementById('modeT');
+      bC.classList.toggle('on-C', m === 'C');
+      bT.classList.toggle('on-T', m === 'T');
+    }
+
+    document.getElementById('fileInput').addEventListener('change', (e)=>{
+      pickedFile = e.target.files && e.target.files[0] ? e.target.files[0] : null;
+      document.getElementById('fileName').textContent = pickedFile ? ('已选择：' + pickedFile.name) : '未选择文件';
+      document.getElementById('goBtn').disabled = !pickedFile;
+      document.getElementById('err').textContent = '';
+    });
+
+    function getCityConf(){
+      const cityKey = document.getElementById('citySelect').value;
+      // bbox 为经验值：用于过滤经纬度落点，建议你结合真实数据覆盖情况再微调这些范围
+      const confMap = {
+        beijing:  {cityKey, cityLabel: '北京', bbox: {minLon:115.4, maxLon:117.6, minLat:39.4, maxLat:41.6}},
+        shanghai: {cityKey, cityLabel: '上海', bbox: {minLon:120.8, maxLon:122.0, minLat:30.5, maxLat:31.9}},
+        guangzhou:{cityKey, cityLabel: '广州', bbox: {minLon:112.8, maxLon:114.4, minLat:22.2, maxLat:23.6}},
+        shenzhen: {cityKey, cityLabel: '深圳', bbox: {minLon:113.7, maxLon:114.7, minLat:22.2, maxLat:22.95}},
+        hongkong: {cityKey, cityLabel: '香港', bbox: {minLon:113.8, maxLon:114.45, minLat:22.05, maxLat:22.65}},
+        chongqing:{cityKey, cityLabel: '重庆', bbox: {minLon:105.0, maxLon:107.0, minLat:28.0, maxLat:30.7}},
+        chengdu:  {cityKey, cityLabel: '成都', bbox: {minLon:102.8, maxLon:104.3, minLat:30.1, maxLat:31.55}},
+        hangzhou: {cityKey, cityLabel: '杭州', bbox: {minLon:118.7, maxLon:120.3, minLat:29.1, maxLat:30.4}}
+      };
+      return confMap[cityKey] || confMap.shanghai;
+    }
+
+    function clearAll(){
+      pickedFile = null;
+      document.getElementById('fileInput').value = '';
+      document.getElementById('fileName').textContent = '未选择文件';
+      document.getElementById('goBtn').disabled = true;
+      document.getElementById('err').textContent = '';
+      setMode('C');
+      document.getElementById('citySelect').value = 'shanghai';
+      document.body.classList.remove('started');
+      const toast=document.getElementById('gateToast');
+      if(toast)toast.classList.add('hidden');
+    }
+
+    async function go(){
+      document.getElementById('err').textContent = '';
+      if(!pickedFile){
+        document.getElementById('err').textContent = '请先选择文件';
+        return;
+      }
+      const conf = getCityConf();
+      if(!conf.bbox || !Number.isFinite(conf.bbox.minLon) || !Number.isFinite(conf.bbox.maxLon)){
+        document.getElementById('err').textContent = 'bbox 参数不正确';
+        return;
+      }
+
+      try{
+        if(!frameReady){
+          document.getElementById('err').textContent = '主页面加载中，请稍等…';
+          await new Promise(resolve=>{
+            frame.addEventListener('load', resolve, {once:true});
+          });
+        }
+        const buffer = await pickedFile.arrayBuffer();
+        const msg = {
+          type: 'INIT_HEATMAP',
+          payload: {
+            buffer,
+            cityKey: conf.cityKey,
+            cityLabel: conf.cityLabel,
+            bbox: conf.bbox,
+            mode: dataMode
+          }
+        };
+        frame.contentWindow.postMessage(msg, '*', [buffer]);
+        document.getElementById('err').textContent = '已初始化数据，去主页面输入密码解锁后即可查看。';
+        document.body.classList.add('started');
+        const toast=document.getElementById('gateToast');
+        if(toast){
+          toast.textContent='已初始化数据，去主页面输入密码解锁后即可查看。';
+          toast.classList.remove('hidden');
+        }
+      }catch(err){
+        document.getElementById('err').textContent = '初始化失败：' + (err && err.message ? err.message : String(err));
+      }
+    }
+  </script>
+</body>
+</html>
+
